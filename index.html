@@ -293,7 +293,7 @@ var textCY=0, unlocked=false, newYearTriggered=false, finalActive=false;
 var lastFrame=performance.now(), animTime=0, lastCountdown=0, nextAuto=0;
 var subTimer=null, toastTimer=null, hintTimer=null;
 
-function maxSparks(){ return isMobile ? 1150 : 2000; }
+function maxSparks(){ return isMobile ? 1900 : 3200; }
 function maxParticles(){ return isMobile ? 1600 : 2300; }
 
 // ───────────── background: stars / galaxy / dust / meteors ─────────────
@@ -591,6 +591,23 @@ function updateParticles(dt, t){
 }
 function drawParticles(ctx, t){
   ctx.globalCompositeOperation='lighter';
+  // dark soft halo behind the glyphs: keeps the words readable even when dense fireworks bloom behind them
+  if (currentGlyph && ghostA > 0.01){
+    var dh = currentGlyph;
+    ctx.save();
+    ctx.globalCompositeOperation='source-over';
+    ctx.font = '500 ' + currentSize + 'px "XingYun","Songti SC","STSong","STKaiti","KaiTi","Noto Serif SC","SimSun",serif';
+    ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillStyle = 'rgba(4,6,20,' + (0.5*ghostA).toFixed(3) + ')';
+    ctx.shadowColor = 'rgba(4,6,20,' + (0.92*ghostA).toFixed(3) + ')';
+    ctx.shadowBlur = currentSize*0.18;
+    var hx = W/2 - dh.total/2;
+    for (var hi=0; hi<dh.chars.length; hi++){
+      ctx.fillText(dh.chars[hi], hx, dh.cy);
+      hx += dh.ws[hi] + dh.tracking;
+    }
+    ctx.restore();
+  }
   // soft ghost of the glyphs, so the words stay readable under the star-dust
   if (currentGlyph && ghostA > 0.01){
     var g = currentGlyph;
@@ -717,6 +734,8 @@ function lightStars(startIdx, count, silent){
 function onHeartComplete(){
   showToast('156 颗心愿星，已全部为你点亮 ✦');
   launchRocket(W/2, H*0.31, { type:'heart', palette:['rose','pink','champagne'], size:1.75, special:true });
+  setTimeout(function(){ launchRocket(W*0.2, H*0.3, { palette:PALETTES[3], size:1.3 }); }, 240);
+  setTimeout(function(){ launchRocket(W*0.8, H*0.28, { palette:PALETTES[1], size:1.3 }); }, 420);
   setTimeout(function(){ launchRocket(W*0.3, H*0.28, { palette:PALETTES[0], size:1.3 }); }, 420);
   setTimeout(function(){ launchRocket(W*0.7, H*0.3, { palette:PALETTES[3], size:1.3 }); }, 760);
   setTimeout(function(){ launchRocket(W/2, H*0.26, { type:'chrysanthemum', palette:PALETTES[2], size:1.5 }); }, 1150);
@@ -752,9 +771,9 @@ function stepRockets(dt){
   for (var i=rockets.length-1;i>=0;i--){
     var r = rockets[i];
     r.x += r.vx*f; r.y += r.vy*f; r.vy += r.gravity*f;
-    if (Math.random() < 0.66){
+    if (Math.random() < 0.82){
       addSpark({ x:r.x + rand(-1,1), y:r.y + rand(0,3), vx:rand(-0.25,0.25), vy:rand(0.25,0.9),
-        life:rand(.3,.62), maxLife:.62, color: (Math.random()<0.5?'champagne':'gold'), size:rand(.6,1.05),
+        life:rand(.3,.66), maxLife:.66, color: (Math.random()<0.5?'champagne':'gold'), size:rand(.62,1.1),
         drag:.95, gravity:.01, flicker:0, ph:rand(0,TAU) });
     }
     if (r.y <= r.targetY || r.vy >= -0.45){
@@ -768,9 +787,9 @@ function explodeAt(x, y, opts){
   var type = opts.type || randomType();
   var palette = opts.palette || randomPalette();
   var size = opts.size || 1;
-  var baseN = (isMobile ? 68 : 104) * Math.min(1.5, size);
+  var baseN = (isMobile ? 88 : 132) * Math.min(1.5, size);
   var n = Math.round(baseN * (type === 'willow' ? 0.86 : 1));
-  if (n > 185) n = 185;
+  if (n > 235) n = 235;
   var baseSpeed = rand(4.2, 6.2) * Math.min(1.32, 0.86 + size*0.34) * (isMobile ? 0.9 : 1.06);
   var gravity = type === 'willow' ? 0.056 : 0.038;
   var drag = type === 'willow' ? 0.978 : 0.968;
@@ -799,15 +818,26 @@ function explodeAt(x, y, opts){
     var life = lifeBase * (type === 'heart' ? rand(0.9,1.1) : rand(0.65,1.1));
     addSpark({ x:x + rand(-2,2), y:y + rand(-2,2), vx:vx, vy:vy, life:life, maxLife:life,
       color:col, size: rand(1.0,2.1)*Math.min(1.25,size), drag:drag, gravity:gravity,
-      flicker: rand(2.5,6), ph: rand(0,TAU), crackle: Math.random()<0.18 });
+      flicker: rand(2.5,6), ph: rand(0,TAU), crackle: Math.random()<0.23 });
   }
-  for (var k=0;k<6;k++){
+  // inner bloom: a smaller ring of warm sparks layered inside every burst
+  var innerN = isMobile ? 18 : 26;
+  for (var m=0;m<innerN;m++){
+    if (sparks.length >= maxSparks()) break;
+    var ai = (m/innerN)*TAU + rand(-0.08,0.08);
+    var spi = baseSpeed * rand(0.36,0.5);
+    var innerCol = (m%3===0 ? 'champagne' : palette[(Math.random()*palette.length)|0]);
+    addSpark({ x:x + rand(-2,2), y:y + rand(-2,2), vx:Math.cos(ai)*spi, vy:Math.sin(ai)*spi,
+      life: rand(0.85,1.35), maxLife:1.35, color:innerCol, size: rand(0.85,1.5)*Math.min(1.2,size),
+      drag:0.965, gravity:0.03, flicker: rand(3,7), ph: rand(0,TAU) });
+  }
+  for (var k=0;k<10;k++){
     if (sparks.length >= maxSparks()) break;
     var a4 = rand(0,TAU), sp4 = rand(0.4,1.8);
     addSpark({ x:x, y:y, vx:Math.cos(a4)*sp4, vy:Math.sin(a4)*sp4, life:rand(.35,.7), maxLife:.7,
       color:'white', size:rand(0.85,1.45), drag:.94, gravity:.005, flicker:4, ph:rand(0,TAU) });
   }
-  shocks.push({ x:x, y:y, r:4, maxR: rand(46,86)*size, life:.55, maxLife:.55, color:palette[0], w:1.5 });
+  shocks.push({ x:x, y:y, r:4, maxR: rand(52,95)*size, life:.55, maxLife:.55, color:palette[0], w:1.5 });
   if (type === 'heart' && opts.special){ /* toast handled by caller */ }
 }
 function stepSparks(dt){
@@ -873,15 +903,18 @@ function autoFirework(now){
   if (noAuto) return;
   if (finalActive) return;
   if (now < nextAuto) return;
-  if (sparks.length < maxSparks()*0.55 && rockets.length < 4){
-    var isHeart = Math.random() < 0.08;
-    launchRocket(rand(W*0.14, W*0.86), rand(H*0.16, H*0.46), {
-      palette: randomPalette(),
-      type: isHeart ? 'heart' : randomType(),
-      size: rand(0.9, 1.2)
-    });
+  if (sparks.length < maxSparks()*0.78 && rockets.length < 9){
+    var count = Math.random() < (unlocked ? 0.44 : 0.25) ? 2 : 1;
+    for (var c=0;c<count;c++){
+      var isHeart = Math.random() < 0.085;
+      launchRocket(rand(W*0.09, W*0.91), rand(H*0.14, H*0.48), {
+        palette: randomPalette(),
+        type: isHeart ? 'heart' : randomType(),
+        size: rand(0.9, 1.32)
+      });
+    }
   }
-  nextAuto = now + (unlocked ? rand(1700, 3100) : rand(2600, 4200));
+  nextAuto = now + (unlocked ? rand(540, 1020) : rand(1050, 1950));
 }
 
 // ───────────── music ─────────────
@@ -964,21 +997,28 @@ function triggerNewYearFinale(){
   setSubtitle(cfg.sub);
   phaseEnd = performance.now() + 14000;
   showToast('新年快乐，王雅欣 ✦ 愿新岁胜旧年，所求皆如愿', 4600);
-  var bursts = isMobile ? 9 : 14;
+  var bursts = isMobile ? 16 : 24;
   for (var i=0;i<bursts;i++){
     (function(idx){
       setTimeout(function(){
-        launchRocket(rand(W*0.14, W*0.86), rand(H*0.16, H*0.44), {
-          type: idx%4 === 0 ? 'heart' : randomType(),
+        launchRocket(rand(W*0.1, W*0.9), rand(H*0.14, H*0.46), {
+          type: idx%5 === 0 ? 'heart' : randomType(),
           palette: PALETTES[idx % PALETTES.length],
-          size: rand(1.0, 1.5)
+          size: rand(1.0, 1.55)
         });
-      }, 350 + idx*430);
+      }, 240 + idx*330);
     })(i);
   }
   setTimeout(function(){
     launchRocket(W/2, H*0.31, { type:'heart', palette:['rose','pink','champagne'], size:1.8, special:true });
   }, 850);
+  setTimeout(function(){
+    launchRocket(W*0.3, H*0.26, { palette:PALETTES[0], size:1.4 });
+    launchRocket(W*0.7, H*0.28, { palette:PALETTES[1], size:1.4 });
+  }, 1400);
+  setTimeout(function(){
+    launchRocket(W/2, H*0.24, { type:'heart', palette:PALETTES[4], size:1.7, special:true });
+  }, 2300);
   setTimeout(function(){
     if (finalActive){
       finalActive = false;
@@ -1005,7 +1045,14 @@ function onTap(e){
       return;
     }
   }
-  launchRocket(x, y, { palette: randomPalette(), size: rand(0.95,1.2) });
+  launchRocket(x, y, { palette: randomPalette(), size: rand(1.0,1.3) });
+  if (Math.random() < 0.72){
+    setTimeout(function(){
+      launchRocket(clamp(x + rand(-85,85), W*0.06, W*0.94), clamp(y + rand(-45,25), H*0.07, H*0.82), {
+        palette: randomPalette(), size: rand(0.9,1.2)
+      });
+    }, 110);
+  }
 }
 function failGate(msg){
   gateMsg.textContent = msg;
@@ -1046,9 +1093,11 @@ function unlock(){
     phaseEnd = performance.now() + TEXT_PHASES[0].hold;
     // intro fireworks
     if (!noAuto){
-      setTimeout(function(){ launchRocket(W*0.24, H*0.3, { palette:PALETTES[1], size:1.15 }); }, 180);
-      setTimeout(function(){ launchRocket(W*0.76, H*0.26, { palette:PALETTES[0], size:1.15 }); }, 480);
-      setTimeout(function(){ launchRocket(W*0.52, H*0.2, { palette:PALETTES[2], size:1.25 }); }, 860);
+      setTimeout(function(){ launchRocket(W*0.24, H*0.3, { palette:PALETTES[1], size:1.15 }); }, 140);
+      setTimeout(function(){ launchRocket(W*0.76, H*0.26, { palette:PALETTES[0], size:1.15 }); }, 320);
+      setTimeout(function(){ launchRocket(W*0.42, H*0.2, { palette:PALETTES[2], size:1.25 }); }, 520);
+      setTimeout(function(){ launchRocket(W*0.62, H*0.34, { palette:PALETTES[3], size:1.15 }); }, 720);
+      setTimeout(function(){ launchRocket(W*0.52, H*0.19, { type:'heart', palette:PALETTES[4], size:1.3 }); }, 960);
     }
     setTimeout(function(){
       lightStars(0, 1, true);
@@ -1065,10 +1114,14 @@ function unlock(){
 btnLetter.addEventListener('click', function(e){ e.stopPropagation(); openLetter(); });
 btnBurst.addEventListener('click', function(e){
   e.stopPropagation();
-  launchRocket(W*0.26, H*0.3, { palette:PALETTES[0], size:1.35 });
-  launchRocket(W*0.74, H*0.26, { palette:PALETTES[1], size:1.3 });
-  setTimeout(function(){ launchRocket(W*0.5, H*0.22, { type:'heart', palette:PALETTES[4], size:1.5, special:true }); }, 360);
-  setTimeout(function(){ launchRocket(W*0.5, H*0.36, { type:'chrysanthemum', palette:PALETTES[2], size:1.25 }); }, 720);
+  launchRocket(W*0.24, H*0.3, { palette:PALETTES[0], size:1.4 });
+  launchRocket(W*0.76, H*0.26, { palette:PALETTES[1], size:1.35 });
+  setTimeout(function(){ launchRocket(W*0.38, H*0.38, { palette:PALETTES[3], size:1.3 }); }, 130);
+  setTimeout(function(){ launchRocket(W*0.64, H*0.36, { palette:PALETTES[4], size:1.3 }); }, 250);
+  setTimeout(function(){ launchRocket(W*0.5, H*0.2, { type:'heart', palette:PALETTES[4], size:1.6, special:true }); }, 370);
+  setTimeout(function(){ launchRocket(W*0.5, H*0.4, { type:'chrysanthemum', palette:PALETTES[2], size:1.35 }); }, 560);
+  setTimeout(function(){ launchRocket(W*0.28, H*0.22, { palette:PALETTES[2], size:1.25 }); }, 760);
+  setTimeout(function(){ launchRocket(W*0.74, H*0.22, { palette:PALETTES[0], size:1.25 }); }, 900);
   showToast('看，烟花为你绽放 ✦');
 });
 btnStar.addEventListener('click', function(e){
